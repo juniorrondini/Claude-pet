@@ -1,0 +1,46 @@
+{
+  "frame_w": 64,
+  "frame_h": 64,
+  "animations": {
+    "walk": {
+      "row": 0,
+      "frames": 6,
+      "fps": 10.0
+    },
+    "idle": {
+      "row": 1,
+      "frames": 4,
+      "fps": 2.0
+    },
+    "talk": {
+      "row": 2,
+      "frames": 4,
+      "fps": 6.0
+    },
+    "think": {
+      "row": 3,
+      "frames": 4,
+      "fps": 2.5
+    },
+    "wave": {
+      "row": 4,
+      "frames": 4,
+      "fps": 6.0
+    },
+    "held": {
+      "row": 5,
+      "frames": 4,
+      "fps": 8.0
+    },
+    "dizzy": {
+      "row": 6,
+      "frames": 6,
+      "fps": 8.0
+    },
+    "sleep": {
+      "row": 7,
+      "frames": 4,
+      "fps": 1.2
+    }
+  }
+}

@@ -114,3 +114,30 @@ pub fn capture_monitor(x: i32, y: i32) -> Result<image::RgbaImage, String> {
         image::RgbaImage::from_raw(w as u32, h as u32, buf).ok_or_else(|| "buffer inválido".into())
     }
 }
+
+/// Procura a janela pelo título e a exclui das capturas. true quando achou.
+pub fn exclude_window_by_title(title: &str) -> bool {
+    match find_window(title) {
+        Some(h) => {
+            exclude_from_capture(h);
+            true
+        }
+        None => false,
+    }
+}
+
+/// No Windows as janelas do app já ficam fora do print (WDA_EXCLUDEFROMCAPTURE): só executa `f`.
+pub fn hidden_for_capture<R>(_pet: Option<&mut crate::petwin::PetWindow>, _chat_title: Option<&str>, f: impl FnOnce() -> R) -> R {
+    f()
+}
+
+/// Escala de DPI do monitor principal (a do pet é lida da própria janela).
+#[allow(dead_code)]
+pub fn dpi_scale() -> f32 {
+    1.0
+}
+
+/// Abre um arquivo no editor padrão.
+pub fn open_path(path: &std::path::Path) {
+    let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
+}

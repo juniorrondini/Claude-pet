@@ -27,6 +27,10 @@ pub struct Sheet {
     pub fw: u32,
     pub fh: u32,
     anims: HashMap<String, Anim>,
+    /// Topo da cabeça de cada quadro (linha * colunas + coluna), calculado uma vez ao carregar.
+    heads: Vec<Option<(i32, i32)>>,
+    /// (centro do corpo, chão) do primeiro quadro de "idle".
+    anchor: (i32, i32),
 }
 
 impl Sheet {
@@ -40,7 +44,7 @@ impl Sheet {
             return s;
         }
         let (img, anims) = procedural_sheet();
-        Self { img, fw: FRAME, fh: FRAME, anims }
+        Self { img, fw: FRAME, fh: FRAME, anims, heads: Vec::new(), anchor: (FRAME as i32 / 2, FRAME as i32) }.indexed()
     }
 
     fn load_assets() -> Option<Self> {
@@ -56,7 +60,8 @@ impl Sheet {
         if meta.frame_w == 0 || meta.frame_h == 0 || !meta.animations.contains_key("idle") {
             return None;
         }
-        Some(Self { img, fw: meta.frame_w, fh: meta.frame_h, anims: meta.animations })
+        let anchor = (meta.frame_w as i32 / 2, meta.frame_h as i32);
+        Some(Self { img, fw: meta.frame_w, fh: meta.frame_h, anims: meta.animations, heads: Vec::new(), anchor }.indexed())
     }
 
     /// Canto superior esquerdo (px) do frame atual da animação (cai para "idle" se não existir).
@@ -71,6 +76,92 @@ impl Sheet {
         let cols = (self.img.width() / self.fw).max(1);
         let rows = (self.img.height() / self.fh).max(1);
         (frame.min(cols - 1) * self.fw, a.row.min(rows - 1) * self.fh)
+    }
+}
+
+impl Sheet {
+    /// (x do centro do corpo, y do chão) no quadro, medidos no primeiro quadro de "idle".
+    /// A cadeira de praia é desenhada em relação a eles.
+    pub fn chair_anchor(&self) -> (i32, i32) {
+        self.anchor
+    }
+
+    /// Calcula as tabelas de âncoras (uma vez, ao carregar) para o desenho não refazer a varredura a cada quadro.
+    fn indexed(mut self) -> Self {
+        let (cols, rows) = (self.cols(), (self.img.height() / self.fh).max(1));
+        self.heads = (0..rows)
+            .flat_map(|r| (0..cols).map(move |c| (c, r)))
+            .map(|(c, r)| self.compute_head_anchor((c * self.fw, r * self.fh)))
+            .collect();
+        self.anchor = self.compute_anchor();
+        self
+    }
+
+    fn cols(&self) -> u32 {
+        (self.img.width() / self.fw).max(1)
+    }
+
+    fn compute_anchor(&self) -> (i32, i32) {
+        let frame = self.frame_origin("idle", 0.0);
+        let cx = self.compute_head_anchor(frame).map_or(self.fw as i32 / 2, |(cx, _)| cx);
+        let ground = (0..self.fh)
+            .rev()
+            .find(|&y| (0..self.fw).any(|x| self.img.get_pixel(frame.0 + x, frame.1 + y).0[3] > 200))
+            .map_or(self.fh as i32 - 1, |y| y as i32 + 1);
+        (cx, ground)
+    }
+
+    /// Caixas (x0, y0, x1, y1, em px do quadro, sem espelhar) dos olhos esquerdo e direito: os pixels escuros
+    /// logo abaixo do topo da cabeça. Serve para encaixar óculos.
+    pub fn eye_boxes(&self, frame: (u32, u32)) -> Option<[(i32, i32, i32, i32); 2]> {
+        let (cx, top) = self.head_anchor(frame)?;
+        let mut boxes: [Option<(i32, i32, i32, i32)>; 2] = [None, None];
+        let y_end = (top + (self.fh as i32) / 3).min(self.fh as i32);
+        for y in top..y_end {
+            for x in (cx - 18).max(0)..(cx + 18).min(self.fw as i32) {
+                let p = self.img.get_pixel(frame.0 + x as u32, frame.1 + y as u32).0;
+                if p[3] > 200 && p[0] < 80 && p[1] < 80 && p[2] < 80 {
+                    let b = &mut boxes[usize::from(x >= cx)];
+                    *b = Some(match *b {
+                        None => (x, y, x, y),
+                        Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+                    });
+                }
+            }
+        }
+        Some([boxes[0]?, boxes[1]?])
+    }
+
+    /// Topo da cabeça no quadro: (x do centro, y da primeira linha do corpo), em px do quadro, sem espelhar.
+    /// Ignora estrelinhas, "Z", pontinhos e a garra levantada olhando só para o laranja do corpo.
+    pub fn head_anchor(&self, frame: (u32, u32)) -> Option<(i32, i32)> {
+        let idx = (frame.1 / self.fh) * self.cols() + frame.0 / self.fw;
+        match self.heads.get(idx as usize) {
+            Some(h) => *h,
+            None => self.compute_head_anchor(frame),
+        }
+    }
+
+    fn compute_head_anchor(&self, frame: (u32, u32)) -> Option<(i32, i32)> {
+        let is_body = |x: u32, y: u32| {
+            let p = self.img.get_pixel(frame.0 + x, frame.1 + y).0;
+            p[3] > 200 && p[0] > 150 && p[0] as i32 > p[1] as i32 + 45 && p[2] < 125
+        };
+        for y in 0..self.fh {
+            let xs: Vec<u32> = (0..self.fw).filter(|&x| is_body(x, y)).collect();
+            if xs.len() < (self.fw as usize) / 6 {
+                continue;
+            }
+            // usa duas linhas abaixo (a primeira pode ter o brilho irregular) para achar a largura do corpo
+            let y2 = (y + 2).min(self.fh - 1);
+            let xs2: Vec<u32> = (0..self.fw).filter(|&x| is_body(x, y2)).collect();
+            let (a, b) = (*xs.first()?, *xs.last()?);
+            let (a2, b2) = (*xs2.first().unwrap_or(&a), *xs2.last().unwrap_or(&b));
+            // a garra costuma estar fora do corpo: usa o vão mais estreito entre as duas linhas
+            let (lo, hi) = if b - a <= b2 - a2 { (a, b) } else { (a2, b2) };
+            return Some((((lo + hi) / 2) as i32, y as i32));
+        }
+        None
     }
 }
 
@@ -370,4 +461,22 @@ fn procedural_sheet() -> (image::RgbaImage, HashMap<String, Anim>) {
 /// Exporta o sprite desenhado em código (referência para o gpt-image / Codex).
 pub fn export_procedural(path: &std::path::Path) -> image::ImageResult<()> {
     procedural_sheet().0.save(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn acha_o_topo_da_cabeca_em_todas_as_animacoes() {
+        let sheet = Sheet::load();
+        for anim in ["idle", "walk", "talk", "think", "wave", "held", "dizzy", "sleep"] {
+            for t in [0.0, 0.2, 0.4, 0.6] {
+                let (cx, top) = sheet.head_anchor(sheet.frame_origin(anim, t)).expect(anim);
+                let w = sheet.fw as i32;
+                assert!((w / 4..w * 3 / 4).contains(&cx), "{anim}: centro {cx} fora do corpo");
+                assert!(top > 0 && top < sheet.fh as i32 * 3 / 4, "{anim}: topo {top}");
+            }
+        }
+    }
 }

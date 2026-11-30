@@ -4,43 +4,63 @@
   "animations": {
     "walk": {
       "row": 0,
-      "frames": 6,
-      "fps": 10.0
+      "frames": 12,
+      "fps": 20.0
     },
     "idle": {
       "row": 1,
-      "frames": 4,
-      "fps": 2.0
+      "frames": 8,
+      "fps": 5.0
     },
     "talk": {
       "row": 2,
-      "frames": 4,
-      "fps": 6.0
+      "frames": 8,
+      "fps": 13.0
     },
     "think": {
       "row": 3,
-      "frames": 4,
-      "fps": 2.5
+      "frames": 8,
+      "fps": 6.0
     },
     "wave": {
       "row": 4,
-      "frames": 4,
-      "fps": 6.0
+      "frames": 8,
+      "fps": 13.0
     },
     "held": {
       "row": 5,
-      "frames": 4,
-      "fps": 8.0
+      "frames": 8,
+      "fps": 14.0
     },
     "dizzy": {
       "row": 6,
-      "frames": 6,
-      "fps": 8.0
+      "frames": 12,
+      "fps": 18.0
     },
     "sleep": {
       "row": 7,
+      "frames": 8,
+      "fps": 2.4
+    },
+    "look": {
+      "row": 8,
+      "frames": 6,
+      "fps": 6.0
+    },
+    "hop": {
+      "row": 9,
+      "frames": 6,
+      "fps": 14.0
+    },
+    "land": {
+      "row": 10,
       "frames": 4,
-      "fps": 1.2
+      "fps": 14.0
+    },
+    "wall": {
+      "row": 11,
+      "frames": 4,
+      "fps": 14.0
     }
   }
 }

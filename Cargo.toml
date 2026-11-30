@@ -2,13 +2,29 @@
 name = "claude_pet"
 version = "0.1.0"
 edition = "2024"
+default-run = "claude_pet"
 
 [dependencies]
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "x11"] }
 fastrand = "2.5.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 toml = "1.2.3"
+
+[target.'cfg(windows)'.dependencies]
 tray-icon = "0.27.0"
 windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_LibraryLoader", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[target.'cfg(not(windows))'.dependencies]
+x11rb = { version = "0.13", features = ["shape", "randr"] }
+ab_glyph = "0.2"
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "screenshot"] }
+pollster = "1.0.3"
+epaint_default_fonts = "0.37.0"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true

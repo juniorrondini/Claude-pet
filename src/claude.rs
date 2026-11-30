@@ -2,20 +2,27 @@
 //! Nada de API key: as variáveis ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN são removidas do processo filho.
 
 use std::io::{Read, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const TIMEOUT: Duration = Duration::from_secs(150);
 
-const PERSONA: &str = "Você é o ClaudePet, um mascote simpático que mora em cima da barra de tarefas do \
-Windows do usuário. Responda SEMPRE em português do Brasil, de forma curta, prática e amigável \
+fn persona(name: &str) -> String {
+    format!(
+        "Você é o {name}, um mascote simpático que mora em cima da barra de tarefas do \
+computador do usuário. Responda SEMPRE em português do Brasil, de forma curta, prática e amigável \
 (no máximo ~6 frases ou uma listinha curta), em texto simples, sem tabelas nem cabeçalhos markdown. \
 Quando receber o caminho de uma captura de tela, use a ferramenta Read para olhar a imagem antes de \
-responder e baseie a dica no que está visível. Nunca peça para o usuário colar a imagem.";
+responder e baseie a dica no que está visível. Nunca peça para o usuário colar a imagem. \
+Se perguntarem seu nome, diga que é {name}."
+    )
+}
 
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -24,6 +31,8 @@ pub struct Request {
     pub model: String,
     pub prompt: String,
     pub screenshot: Option<PathBuf>,
+    /// Nome do mascote (personalizável).
+    pub pet_name: String,
     pub session_id: Option<String>,
 }
 
@@ -33,7 +42,7 @@ pub struct Reply {
     pub session_id: Option<String>,
 }
 
-/// Localiza o claude.exe: config → PATH → %USERPROFILE%\.local\bin\claude.exe.
+/// Localiza o claude: config → PATH → ~/.local/bin (Linux) ou %USERPROFILE%\.local\bin (Windows).
 pub fn find_claude(configured: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = configured {
         let p = PathBuf::from(p);
@@ -43,7 +52,7 @@ pub fn find_claude(configured: Option<&str>) -> Option<PathBuf> {
     }
     if let Ok(path) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path) {
-            for name in ["claude.exe", "claude.cmd"] {
+            for name in CLAUDE_NAMES {
                 let c = dir.join(name);
                 if c.is_file() {
                     return Some(c);
@@ -51,10 +60,25 @@ pub fn find_claude(configured: Option<&str>) -> Option<PathBuf> {
             }
         }
     }
-    let home = std::env::var("USERPROFILE").ok()?;
-    let c = Path::new(&home).join(".local").join("bin").join("claude.exe");
-    c.is_file().then_some(c)
+    let home = std::env::var(HOME_VAR).ok()?;
+    let home = Path::new(&home);
+    [
+        home.join(".local").join("bin").join(CLAUDE_NAMES[0]),
+        home.join(".claude").join("local").join(CLAUDE_NAMES[0]),
+        PathBuf::from("/usr/local/bin").join(CLAUDE_NAMES[0]),
+    ]
+    .into_iter()
+    .find(|c| c.is_file())
 }
+
+#[cfg(windows)]
+const CLAUDE_NAMES: [&str; 2] = ["claude.exe", "claude.cmd"];
+#[cfg(not(windows))]
+const CLAUDE_NAMES: [&str; 1] = ["claude"];
+#[cfg(windows)]
+pub const HOME_VAR: &str = "USERPROFILE";
+#[cfg(not(windows))]
+pub const HOME_VAR: &str = "HOME";
 
 fn base_command(claude: &Path, work_dir: &Path) -> Command {
     // claude.cmd (instalação via npm) precisa passar pelo cmd.exe.
@@ -71,10 +95,11 @@ fn base_command(claude: &Path, work_dir: &Path) -> Command {
     cmd.current_dir(work_dir)
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
-        .creation_flags(CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
 }
 
@@ -133,7 +158,7 @@ fn run(req: &Request) -> Result<Reply, String> {
         "--allowedTools",
         "Read",
         "--append-system-prompt",
-        PERSONA,
+        &persona(&req.pet_name),
     ]);
     if let Some(id) = &req.session_id {
         cmd.args(["--resume", id]);
@@ -141,7 +166,7 @@ fn run(req: &Request) -> Result<Reply, String> {
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| format!("Não consegui iniciar o claude.exe: {e}"))?;
+        .map_err(|e| format!("Não consegui iniciar o Claude Code: {e}"))?;
 
     // Prompt via stdin (evita problemas de escape/tamanho na linha de comando).
     if let Some(mut stdin) = child.stdin.take() {
@@ -197,9 +222,9 @@ fn parse_output(stdout: &[u8]) -> Result<Reply, String> {
         .lines()
         .rev()
         .find(|l| l.trim_start().starts_with('{'))
-        .ok_or_else(|| "Resposta vazia do claude.exe.".to_string())?;
+        .ok_or_else(|| "Resposta vazia do Claude Code.".to_string())?;
     let v: serde_json::Value =
-        serde_json::from_str(line).map_err(|e| format!("JSON inválido do claude.exe: {e}"))?;
+        serde_json::from_str(line).map_err(|e| format!("JSON inválido do Claude Code: {e}"))?;
     let session_id = v
         .get("session_id")
         .and_then(|x| x.as_str())

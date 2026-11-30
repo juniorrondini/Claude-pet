@@ -44,6 +44,7 @@ pub enum Action {
     TipAboutScreen,
     Recapture,
     NewChat,
+    Customize,
     Close,
 }
 
@@ -55,7 +56,7 @@ impl ChatState {
 
 const ACCENT: Color32 = Color32::from_rgb(0xD9, 0x77, 0x57);
 
-pub fn ui(st: &mut ChatState, ui: &mut egui::Ui, model: &str, warning: Option<&str>) -> Vec<Action> {
+pub fn ui(st: &mut ChatState, ui: &mut egui::Ui, name: &str, model: &str, warning: Option<&str>) -> Vec<Action> {
     let mut actions = Vec::new();
     if ui.input(|i| i.viewport().close_requested() || i.key_pressed(Key::Escape)) {
         actions.push(Action::Close);
@@ -65,7 +66,7 @@ pub fn ui(st: &mut ChatState, ui: &mut egui::Ui, model: &str, warning: Option<&s
     egui::Panel::top("chat_header").show(ui, |ui| {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("ClaudePet").strong().color(ACCENT).size(16.0));
+            ui.label(RichText::new(name).strong().color(ACCENT).size(16.0));
             ui.label(RichText::new(format!("· {model} · sua conta Claude")).weak().small());
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
@@ -74,6 +75,9 @@ pub fn ui(st: &mut ChatState, ui: &mut egui::Ui, model: &str, warning: Option<&s
                     .clicked()
                 {
                     actions.push(Action::NewChat);
+                }
+                if ui.button("🎨").on_hover_text("Personalizar nome e chapéu").clicked() {
+                    actions.push(Action::Customize);
                 }
             });
         });

@@ -1,17 +1,26 @@
 //! Ícone na bandeja do sistema: Abrir chat / Pausar / Config / Sair.
+//! Só no Windows; no Linux (sem bandeja confiável no GNOME) as mesmas ações ficam no menu do botão direito.
 
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-
+#[cfg_attr(not(windows), allow(dead_code))]
 pub enum Action {
     OpenChat,
+    Customize,
     TogglePause,
     OpenConfig,
     ReloadConfig,
     Quit,
 }
 
-pub struct Tray {
+#[cfg(windows)]
+pub use real::Tray;
+
+#[cfg(windows)]
+mod real {
+    use super::Action;
+    use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+
+    pub struct Tray {
     _icon: TrayIcon,
     pause_item: MenuItem,
 }
@@ -20,12 +29,14 @@ impl Tray {
     pub fn new() -> Option<Self> {
         let menu = Menu::new();
         let chat = MenuItem::with_id("chat", "Abrir chat", true, None);
+        let custom = MenuItem::with_id("customize", "Personalizar…", true, None);
         let pause_item = MenuItem::with_id("pause", "Pausar", true, None);
         let cfg = MenuItem::with_id("config", "Abrir config", true, None);
         let reload = MenuItem::with_id("reload", "Recarregar config", true, None);
         let quit = MenuItem::with_id("quit", "Sair", true, None);
         menu.append_items(&[
             &chat,
+            &custom,
             &pause_item,
             &PredefinedMenuItem::separator(),
             &cfg,
@@ -55,6 +66,7 @@ impl Tray {
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
             out.push(match ev.id.0.as_str() {
                 "chat" => Action::OpenChat,
+                "customize" => Action::Customize,
                 "pause" => Action::TogglePause,
                 "config" => Action::OpenConfig,
                 "reload" => Action::ReloadConfig,
@@ -73,5 +85,22 @@ impl Tray {
             }
         }
         out
+    }
+}
+}
+
+#[cfg(not(windows))]
+pub struct Tray;
+
+#[cfg(not(windows))]
+impl Tray {
+    pub fn new() -> Option<Self> {
+        None
+    }
+
+    pub fn set_paused(&self, _paused: bool) {}
+
+    pub fn poll(&self) -> Vec<Action> {
+        Vec::new()
     }
 }
